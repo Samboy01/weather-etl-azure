@@ -52,6 +52,7 @@
   .step b { display: block; font-size: 14px; }
   .step span { color: var(--text-2); font-size: 13px; }
   .arrow { align-self: center; color: var(--text-2); font-size: 18px; }
+  @media (max-width: 560px) { .arrow { display: none; } .step { flex-basis: 100%; } }
 
   /* Just nu-korten */
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
@@ -64,7 +65,7 @@
 
   /* Kontroller */
   .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-  .seg { display: inline-flex; background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
   .seg button {
     font: inherit; font-size: 13px; color: var(--text-2); background: none; border: 0;
     padding: 5px 12px; border-radius: 6px; cursor: pointer;

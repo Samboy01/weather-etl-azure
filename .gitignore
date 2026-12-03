@@ -2,5 +2,7 @@
 .env.*
 !.env.example
 output/
+site/data.json
 __pycache__/
 .venv/
+.claude/

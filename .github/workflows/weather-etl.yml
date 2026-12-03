@@ -1,0 +1,33 @@
+# Schemalagd pipeline: kör ETL:en och publicerar hemsidan var tredje timme.
+name: Väder-ETL
+
+on:
+  schedule:
+    - cron: "15 */3 * * *"   # minut 15 var tredje timme (UTC). GitHub kan starta några minuter sent.
+  workflow_dispatch:          # gör att du även kan starta den för hand under fliken Actions
+
+concurrency:
+  group: weather-etl          # två körningar samtidigt ska aldrig krocka
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AZURE_STORAGE_CONNECTION_STRING: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installera beroenden
+        run: pip install -r requirements.txt
+
+      - name: ETL – hämta väder och ladda till Azure Data Lake
+        run: python etl.py
+
+      - name: Publicera hemsidan till Azure Static Website
+        run: python publish.py

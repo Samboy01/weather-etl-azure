@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Väder-ETL · Svenska städer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface: #ffffff;
+    --text: #191919;
+    --text-2: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11,11,11,0.10);
+    --accent-wash: #eef5fd;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface: #191919;
+      --text: #efefef;
+      --text-2: #9c9c9c;
+      --grid: #303030;
+      --axis: #474747;
+      --border: rgba(255,255,255,0.10);
+      --accent-wash: #16263a;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
+  .sub { color: var(--text-2); margin: 0; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+  }
+  section { margin-top: 24px; }
+
+  /* Pipeline-flödet */
+  .pipeline { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  .step { flex: 1 1 160px; padding: 12px 14px; border-radius: 10px; background: var(--accent-wash); }
+  .step b { display: block; font-size: 14px; }
+  .step span { color: var(--text-2); font-size: 13px; }
+  .arrow { align-self: center; color: var(--text-2); font-size: 18px; }
+
+  /* Just nu-korten */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile .city { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .tile .temp { font-size: 34px; font-weight: 600; margin: 6px 0 4px; }
+  .tile dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 13px; }
+  .tile dt { color: var(--text-2); }
+  .tile dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Kontroller */
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .seg { display: inline-flex; background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg button {
+    font: inherit; font-size: 13px; color: var(--text-2); background: none; border: 0;
+    padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+  .seg button:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-2); margin: 4px 0 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+
+  .chart-wrap { position: relative; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tooltip {
+    position: absolute; pointer-events: none; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12); white-space: nowrap; display: none; z-index: 2;
+  }
+  .tooltip .t { color: var(--text-2); margin-bottom: 4px; }
+  .tooltip .r { display: flex; align-items: center; gap: 8px; }
+  .tooltip .r b { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .empty { color: var(--text-2); padding: 48px 0; text-align: center; }
+
+  details summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { color: var(--text-2); font-weight: 600; }
+  .table-scroll { max-height: 360px; overflow: auto; }
+  footer { margin-top: 32px; color: var(--text-2); font-size: 13px; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Vädret i fem svenska städer</h1>
+    <p class="sub" id="updated">Laddar data…</p>
+  </header>
+
+  <section class="card" aria-label="Så fungerar pipelinen">
+    <h2>Så kommer datan hit</h2>
+    <div class="pipeline">
+      <div class="step"><b>1. Open-Meteo API</b><span>Öppet väder-API, ingen nyckel</span></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><b>2. Python-ETL</b><span>Körs schemalagt av GitHub Actions</span></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><b>3. Azure Data Lake</b><span>Rådata (JSON) + tabeller (CSV) per datum</span></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><b>4. Den här sidan</b><span>Azure Static Website</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="now-h">
+    <h2 id="now-h">Senaste mätningen</h2>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="card" aria-labelledby="chart-h">
+    <div class="controls">
+      <h2 id="chart-h" style="margin:0">Temperatur</h2>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <div class="seg" role="group" aria-label="Mått" id="metric-ctl"></div>
+        <div class="seg" role="group" aria-label="Tidsperiod" id="range-ctl"></div>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="chart-wrap" id="chart-wrap">
+      <svg id="chart" role="img" aria-labelledby="chart-h"></svg>
+      <div class="tooltip" id="tooltip"></div>
+    </div>
+    <details style="margin-top:16px">
+      <summary>Visa datan som tabell</summary>
+      <div class="table-scroll"><table id="table"></table></div>
+    </details>
+  </section>
+
+  <footer>
+    Data: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) ·
+    Källkod: <a href="https://github.com/Samboy01/weather-etl-azure">github.com/Samboy01/weather-etl-azure</a>
+  </footer>
+</main>
+
+<script>
+const CITIES = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Kiruna"];   // fast ordning = fast färg
+const COLOR = c => `var(--s${CITIES.indexOf(c) + 1})`;
+const METRICS = {
+  temperature_c:    { label: "Temperatur",    unit: "°C",  digits: 1 },
+  wind_speed_ms:    { label: "Vind",          unit: "m/s", digits: 1 },
+  humidity_pct:     { label: "Luftfuktighet", unit: "%",   digits: 0 },
+  precipitation_mm: { label: "Nederbörd",     unit: "mm",  digits: 1 },
+};
+const RANGES = { "24 h": 1, "7 dagar": 7, "30 dagar": 30 };
+const state = { metric: "temperature_c", range: "7 dagar", rows: [] };
+
+const fmt = (v, m) => v == null ? "–" :
+  v.toLocaleString("sv-SE", { minimumFractionDigits: METRICS[m].digits, maximumFractionDigits: METRICS[m].digits }) + " " + METRICS[m].unit;
+const fmtTime = d => d.toLocaleString("sv-SE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const el = (tag, attrs = {}, text) => {
+  const ns = ["svg","line","path","text","g","rect","circle"].includes(tag) ? "http://www.w3.org/2000/svg" : null;
+  const n = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+function segControl(id, options, key) {
+  const box = document.getElementById(id);
+  box.replaceChildren(...options.map(([value, label]) => {
+    const b = el("button", { type: "button", "aria-pressed": state[key] === value }, label);
+    b.onclick = () => { state[key] = value; render(); };
+    return b;
+  }));
+}
+
+function renderTiles() {
+  const latest = {};
+  for (const r of state.rows) latest[r.city] = r;   // raderna är sorterade på tid
+  document.getElementById("tiles").replaceChildren(...CITIES.filter(c => latest[c]).map(c => {
+    const r = latest[c];
+    const t = el("div", { class: "card tile" });
+    const head = el("div", { class: "city" });
+    head.append(el("span", { class: "dot", style: `background:${COLOR(c)}` }), c);
+    const dl = el("dl");
+    for (const m of ["wind_speed_ms", "humidity_pct", "precipitation_mm"]) {
+      dl.append(el("dt", {}, METRICS[m].label), el("dd", {}, fmt(r[m], m)));
+    }
+    t.append(head, el("div", { class: "temp" }, fmt(r.temperature_c, "temperature_c")), dl);
+    return t;
+  }));
+}
+
+function niceTicks(min, max, count = 5) {
+  if (min === max) { min -= 1; max += 1; }
+  const raw = (max - min) / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => s >= raw);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, out = [];
+  for (let v = lo; v <= hi + step / 2; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+function renderChart() {
+  const m = state.metric, svg = document.getElementById("chart"), tip = document.getElementById("tooltip");
+  document.getElementById("chart-h").textContent = METRICS[m].label;
+  const all = state.rows.filter(r => r[m] != null);
+  const end = all.length ? Math.max(...all.map(r => r.t)) : Date.now();
+  const start = end - RANGES[state.range] * 864e5;
+  const rows = all.filter(r => r.t >= start);
+  svg.replaceChildren();
+  document.getElementById("legend").replaceChildren(...CITIES.map(c => {
+    const s = el("span"); s.append(el("i", { style: `background:${COLOR(c)}` }), c); return s;
+  }));
+  renderTable(rows);
+
+  const W = Math.max(320, document.getElementById("chart-wrap").clientWidth), H = 340, P = { t: 10, r: 16, b: 30, l: 44 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const times = [...new Set(rows.map(r => r.t))].sort((a, b) => a - b);
+  if (times.length < 2) {
+    svg.setAttribute("viewBox", `0 0 ${W} 120`);
+    svg.append(el("text", { x: W / 2, y: 60, "text-anchor": "middle" },
+      times.length ? "Bara en mätning hittills: grafen fylls på för varje körning." : "Ingen data för perioden ännu."));
+    return;
+  }
+  const vals = rows.map(r => r[m]);
+  const yt = niceTicks(Math.min(...vals, m === "precipitation_mm" ? 0 : Infinity), Math.max(...vals));
+  const x0 = times[0], x1 = times.at(-1), y0 = yt[0], y1 = yt.at(-1);
+  const X = t => P.l + (t - x0) / (x1 - x0) * (W - P.l - P.r);
+  const Y = v => H - P.b - (v - y0) / (y1 - y0) * (H - P.t - P.b);
+
+  for (const v of yt) {
+    svg.append(el("line", { x1: P.l, x2: W - P.r, y1: Y(v), y2: Y(v), stroke: v === 0 && y0 < 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+    svg.append(el("text", { x: P.l - 8, y: Y(v) + 4, "text-anchor": "end" }, v.toLocaleString("sv-SE")));
+  }
+  svg.append(el("line", { x1: P.l, x2: W - P.r, y1: H - P.b, y2: H - P.b, stroke: "var(--axis)", "stroke-width": 1 }));
+  // x-axel: en etikett per dag (eller några klockslag om perioden är 24 h)
+  const spanDays = (x1 - x0) / 864e5, nTicks = W < 600 ? 3 : 6;
+  for (let i = 0; i <= nTicks; i++) {
+    const t = x0 + (x1 - x0) * i / nTicks, d = new Date(t);
+    const label = spanDays <= 1.5 ? d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })
+                                  : d.toLocaleDateString("sv-SE", { day: "numeric", month: "short" });
+    svg.append(el("text", { x: X(t), y: H - 8, "text-anchor": i === 0 ? "start" : i === nTicks ? "end" : "middle" }, label));
+  }
+
+  const byCity = Object.fromEntries(CITIES.map(c => [c, rows.filter(r => r.city === c)]));
+  const GAP = 7 * 3600e3;   // längre uppehåll än så ritas som ett glapp i linjen
+  for (const c of CITIES) {
+    let d = "", prev = null;
+    for (const r of byCity[c]) {
+      d += (prev && r.t - prev.t <= GAP ? "L" : "M") + X(r.t).toFixed(1) + " " + Y(r[m]).toFixed(1);
+      prev = r;
+    }
+    if (d) svg.append(el("path", { d, fill: "none", stroke: COLOR(c), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const last = byCity[c].at(-1);
+    if (last) svg.append(el("circle", { cx: X(last.t), cy: Y(last[m]), r: 4, fill: COLOR(c), stroke: "var(--surface)", "stroke-width": 2 }));
+  }
+
+  // Hover: lodrät linje + tooltip med alla städers värden vid närmaste tidpunkt
+  const cross = el("line", { y1: P.t, y2: H - P.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  const dots = el("g", { visibility: "hidden" });
+  const hit = el("rect", { x: P.l, y: 0, width: W - P.l - P.r, height: H, fill: "transparent" });
+  svg.append(cross, dots, hit);
+  const wrap = document.getElementById("chart-wrap");
+  const show = evt => {
+    const box = svg.getBoundingClientRect(), sx = (evt.clientX - box.left) / box.width * W;
+    const t = times.reduce((a, b) => Math.abs(X(b) - sx) < Math.abs(X(a) - sx) ? b : a);
+    const at = rows.filter(r => r.t === t).sort((a, b) => b[m] - a[m]);
+    cross.setAttribute("x1", X(t)); cross.setAttribute("x2", X(t)); cross.setAttribute("visibility", "visible");
+    dots.replaceChildren(...at.map(r => el("circle", { cx: X(t), cy: Y(r[m]), r: 4, fill: COLOR(r.city), stroke: "var(--surface)", "stroke-width": 2 })));
+    dots.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", { class: "t" }, fmtTime(new Date(t))), ...at.map(r => {
+      const row = el("div", { class: "r" });
+      row.append(el("span", { class: "dot", style: `background:${COLOR(r.city)}` }), r.city, el("b", {}, fmt(r[m], m)));
+      return row;
+    }));
+    tip.style.display = "block";
+    const px = X(t) / W * box.width, wb = wrap.getBoundingClientRect();
+    const left = px + 16 + tip.offsetWidth > wb.width ? px - 16 - tip.offsetWidth : px + 16;
+    tip.style.left = left + "px"; tip.style.top = "8px";
+  };
+  const hide = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dots.setAttribute("visibility", "hidden"); };
+  hit.addEventListener("pointermove", show);
+  hit.addEventListener("pointerdown", show);
+  hit.addEventListener("pointerleave", hide);
+}
+
+function renderTable(rows) {
+  const cols = Object.keys(METRICS);
+  const head = el("tr");
+  head.append(el("th", {}, "Tid"), el("th", {}, "Stad"), ...cols.map(c => el("th", {}, `${METRICS[c].label} (${METRICS[c].unit})`)));
+  const body = [...rows].reverse().map(r => {
+    const tr = el("tr");
+    tr.append(el("td", {}, fmtTime(new Date(r.t))), el("td", {}, r.city),
+      ...cols.map(c => el("td", {}, r[c] == null ? "–" : r[c].toLocaleString("sv-SE"))));
+    return tr;
+  });
+  document.getElementById("table").replaceChildren(el("thead", {}, null), el("tbody"));
+  document.querySelector("#table thead").append(head);
+  document.querySelector("#table tbody").append(...body);
+}
+
+function render() {
+  segControl("metric-ctl", Object.entries(METRICS).map(([k, v]) => [k, v.label]), "metric");
+  segControl("range-ctl", Object.keys(RANGES).map(k => [k, k]), "range");
+  renderChart();
+}
+
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => state.rows.length && renderChart(), 150); });
+
+fetch("data.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(data => {
+    state.rows = data.rows.map(r => ({ ...r, t: new Date(r.observed_at).getTime() })).sort((a, b) => a.t - b.t);
+    const n = new Set(state.rows.map(r => r.observed_at)).size;
+    document.getElementById("updated").textContent =
+      `Senast uppdaterad ${fmtTime(new Date(data.generated_at))} · ${n} mättillfällen de senaste 30 dagarna`;
+    renderTiles();
+    render();
+  })
+  .catch(() => { document.getElementById("updated").textContent = "Kunde inte läsa data.json."; });
+</script>
+</body>
+</html>
